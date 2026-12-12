@@ -1,0 +1,5 @@
+Référence;Montant;Versé;État;Client
+SYN-001;100,00;80,00;Livré;Synthetic Customer One
+SYN-002;50,00;;Retour;Synthetic Customer Two
+SYN-003;200,00;200,00;Livré;Synthetic Customer Three
+SYN-004;80,00;;En route;Synthetic Customer Four

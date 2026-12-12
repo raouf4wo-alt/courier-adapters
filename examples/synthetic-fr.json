@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "synthetic-fr",
+  "delimiter": ";",
+  "decimal_separator": ",",
+  "columns": {"order_id": "Référence", "expected_amount": "Montant", "received_amount": "Versé", "status": "État"},
+  "status_map": {"Livré": "delivered", "Retour": "returned", "En route": "in_transit"},
+  "defaults": {"currency": "DZD", "courier": "synthetic-fr"}
+}

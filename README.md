@@ -1,7 +1,7 @@
 # Courier Adapters
 
 Convert differently named, localized courier CSV exports into a documented
-standard order format using versioned JSON profiles or a Python adapter
+standard order or settlement format using versioned JSON profiles or a Python adapter
 registry. Processing is local, streaming and strict: unknown statuses and
 invalid amounts fail instead of becoming misleading analytics.
 
@@ -21,10 +21,10 @@ python -m courier_adapters --help
 
 For files already using standard headings, use `--adapter generic --currency DZD`
 instead of `--profile`. `--currency` supplies a fallback for missing currency
-values; explicit input currencies still take precedence and are validated.
+values; mapped non-blank currency values take precedence and are validated.
 Use exactly one of `--profile` and `--adapter`.
 
-Standard output fields, in order:
+Order-snapshot output fields, in order (version 1 profiles):
 
 | Field | Meaning |
 | --- | --- |
@@ -80,9 +80,98 @@ Mixed currencies are preserved per record; split by currency before financial
 aggregation, because cod-analytics rejects mixed-currency snapshots.
 
 Duplicate IDs are rejected by default. `--allow-duplicate-ids` is available for
-transaction exports with partial payments; these are **not** valid analytics
-snapshots. Feed only the `order_id,received_amount` mapping to cod-reconcile
-with aggregation and deduplicate transactions in the source ledger first.
+legacy version 1 exports with partial payments; these are **not** valid analytics
+snapshots and do not preserve payment identities. Use the version 2 settlement
+format below when transaction IDs are available.
+
+## Settlement exports (version 2)
+
+A settlement record represents **one credited payment**, with separate order and
+transaction identities. Repeated order IDs are normal partial payments. This
+format is not an order snapshot and must not be passed directly to cod-analytics.
+
+```sh
+courier-adapters examples/settlements-fr.csv -o payments.csv --profile examples/synthetic-settlements-fr.json
+cod-reconcile examples/settlements-orders.csv payments.csv -o reconciled.csv --summary totals.json --settlement-transaction-column transaction_id
+```
+
+The second command uses [cod-reconcile](https://github.com/raouf4wo-alt/cod-reconcile)
+0.3.0 or later, installed separately. The fictional fixture has two orders and
+three payments totaling `175.00`, with both orders matched.
+
+```json
+{
+  "schema_version": 2,
+  "record_type": "settlement",
+  "name": "synthetic-payments",
+  "delimiter": ";",
+  "decimal_separator": ",",
+  "columns": {
+    "order_id": "Commande",
+    "received_amount": "Versement",
+    "transaction_id": "Paiement"
+  },
+  "optional_columns": {"settlement_date": "Date"},
+  "defaults": {"currency": "DZD"}
+}
+```
+
+Version 2 requires `record_type: settlement` and mappings for all three required
+fields. It has no `status_map`. Output fields, in order:
+
+| Field | Meaning |
+| --- | --- |
+| order_id | Required trimmed order reference; leading zeros preserved |
+| received_amount | Required non-negative plain decimal credited payment |
+| transaction_id | Required trimmed payment identity; leading zeros preserved |
+| currency | Required uppercase three-letter currency, mapped or defaulted |
+| courier | Optional source label, default or profile name |
+| settlement_date | Optional actual calendar date in exactly YYYY-MM-DD |
+
+`optional_columns` and `defaults` may supply only currency, courier and
+settlement_date. Required fields cannot have defaults. The same strict source
+mapping, amount precision, encoding and atomic-output rules apply. Zero amounts
+are accepted; negative reversals/refunds, fees and gross-to-net calculations are
+not represented or inferred. Map the actual credited payment column explicitly.
+
+The adapter preserves one record per input row and never aggregates or silently
+deduplicates it. By default, duplicate **transaction IDs** are errors, including
+reuse for a different order. `--allow-duplicate-ids` explicitly retains repeated
+transaction IDs so cod-reconcile can reject conflicts or, with its separate
+`--duplicate-transactions ignore-identical` option, ignore financially identical
+replays. A missing identity is always an error. Transaction IDs must be unique
+across the dataset being reconciled: namespace source-local identities before
+combining ledgers from different couriers/accounts. Neither tool invents missing
+identities or establishes whether a payment reached a bank account.
+
+For already canonical payment headings, use
+`--adapter generic-settlements --currency DZD`. In Python:
+
+```python
+from courier_adapters import CsvAdapter, SettlementProfile, generic_settlement_profile
+
+adapter = CsvAdapter(generic_settlement_profile("DZD"))
+payments = list(
+    adapter.convert_rows(
+        [
+            {"order_id": "001", "received_amount": "60", "transaction_id": "P1"},
+            {"order_id": "001", "received_amount": "40", "transaction_id": "P2"},
+        ]
+    )
+)
+assert [row["transaction_id"] for row in payments] == ["P1", "P2"]
+```
+
+After installing cod-reconcile separately, reproduce the complete valid/replayed/
+conflicting-payment CLI workflow with a dedicated empty output directory:
+
+```sh
+python examples/settlement_pipeline.py --output-dir scratch-payments
+```
+
+It uses only the bundled fictional fixtures, checks the `175.00` total, verifies
+the explicit replay policy and confirms that late errors preserve prior reports.
+CI runs this workflow against a pinned cod-reconcile source commit.
 
 Exit codes: **0** success; **2** invalid profile/input, arguments or I/O error.
 Malformed CSV, duplicate/blank headings and ragged rows produce explicit errors.
@@ -106,8 +195,11 @@ same_adapter = registry.get("my-courier")
 `AdapterRegistry` accepts objects implementing the `Adapter` protocol
 (`convert_rows` and `convert_csv`). Duplicate registrations and unknown names
 raise ValueError. Construct `Profile` directly for Python mappings or use strict
-JSON loading. CSV processing streams records; duplicate detection stores IDs.
-Adapters must return only the canonical fields and document their conventions.
+JSON loading. `SettlementProfile` and `generic_settlement_profile` configure
+version 2 payments. `CsvAdapter.fields` reports the selected canonical field
+tuple. CSV processing streams records; duplicate detection stores order IDs
+for version 1 or transaction IDs for version 2. Adapters must document their
+record grain and return only the corresponding canonical fields.
 
 ## Development
 

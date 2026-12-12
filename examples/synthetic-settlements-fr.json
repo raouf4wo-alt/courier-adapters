@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "record_type": "settlement",
+  "name": "synthetic-settlements-fr",
+  "delimiter": ";",
+  "decimal_separator": ",",
+  "columns": {
+    "order_id": "Commande",
+    "received_amount": "Versement",
+    "transaction_id": "Paiement"
+  },
+  "optional_columns": {"settlement_date": "Date"},
+  "defaults": {"currency": "DZD", "courier": "synthetic-fr"}
+}

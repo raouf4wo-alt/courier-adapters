@@ -1,8 +1,23 @@
-"""Versioned courier CSV mappings to a strict standard order format."""
+"""Versioned courier CSV mappings to separate order and payment formats."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .core import Adapter, AdapterRegistry, CsvAdapter
-from .profiles import Profile, generic_profile, load_profile
+from .profiles import (
+    Profile,
+    SettlementProfile,
+    generic_profile,
+    generic_settlement_profile,
+    load_profile,
+)
 
-__all__ = ["Adapter", "AdapterRegistry", "CsvAdapter", "Profile", "generic_profile", "load_profile"]
+__all__ = [
+    "Adapter",
+    "AdapterRegistry",
+    "CsvAdapter",
+    "Profile",
+    "SettlementProfile",
+    "generic_profile",
+    "generic_settlement_profile",
+    "load_profile",
+]

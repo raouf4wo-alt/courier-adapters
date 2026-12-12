@@ -1,0 +1,4 @@
+Commande;Versement;Paiement;Date;Client
+001;60,00;P001;2026-12-10;Fictional customer A
+001;40,00;P002;2026-12-11;Fictional customer A
+002;75,00;P003;2026-12-11;Fictional customer B
